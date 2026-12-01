@@ -82,6 +82,9 @@ def initialize_database(path, zone, timestamp):
         migrate_shipment_details(connection)
         # 新旧库均默认隐藏 Logo，重复启动保留后台已保存的显示选择。
         settings_columns = {row["name"] for row in connection.execute("PRAGMA table_info(screen_settings)")}
+        # 未指定报表月份时继续跟随业务当月，升级不修改已有业务数据。
+        if "report_month" not in settings_columns:
+            connection.execute("ALTER TABLE screen_settings ADD COLUMN report_month TEXT")
         if "show_logo" not in settings_columns:
             connection.execute("ALTER TABLE screen_settings ADD COLUMN show_logo INTEGER NOT NULL DEFAULT 0 "
                                "CHECK (show_logo IN (0, 1))")

@@ -1,6 +1,7 @@
 """编辑与展示的业务边界：按业务表保存，统一计算展示结果。"""
 
 from collections import defaultdict
+from calendar import monthrange
 from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal
@@ -212,7 +213,13 @@ def monthly_overview(db, day):
 
 def dashboard_snapshot(db, now):
     """生成大屏数据；db 为一致性读连接、now 为当前时间；返回全部计算后的展示模块。"""
-    snapshot = editor_snapshot(db, now, include_audit=False)
+    config = settings(db)
+    business_day = now.astimezone(ZoneInfo(config["timezone"])).date()
+    report_month = config["report_month"] or business_day.isoformat()[:7]
+    first_day = parse_date(report_month + "-01")
+    # 历史月份显示整月，当月只累计到今天；日报、库存和安全天数仍采用真实业务日期。
+    report_end = min(business_day, first_day.replace(day=monthrange(first_day.year, first_day.month)[1])).isoformat()
+    snapshot = editor_snapshot(db, now, month=report_month, include_audit=False, production_month=report_month)
     day, zone = snapshot["date"], snapshot["settings"]["timezone"]
     lines = snapshot["production"]["lines"]
     # 日报次日更新：卡片日指标读取业务时区昨日，展示状态读取独立产线配置。
@@ -221,15 +228,15 @@ def dashboard_snapshot(db, now):
         "SELECT line_id,actual_qty,defect_qty FROM production_daily WHERE work_date=?", (production_date,))}
     monthly = {row["line_id"]: row["quantity"] for row in rows(db,
         "SELECT line_id,SUM(actual_qty) AS quantity FROM production_daily WHERE work_date>=? AND work_date<=? GROUP BY line_id",
-        (day[:7] + "-01", day))}
+        (report_month + "-01", report_end))}
     # 本月所有已录入数据均参与工时累计；整批保存产生的默认空行不能增加计划工时。
     monthly_hours = {row["line_id"]: row for row in rows(db,
         "SELECT line_id,SUM(planned_hours) AS planned_hours,"
         "CASE WHEN SUM(CASE WHEN planned_hours>0 AND abnormal_hours IS NULL THEN 1 ELSE 0 END)=0 "
         "THEN SUM(CASE WHEN planned_hours=0 THEN 0 ELSE abnormal_hours END) END AS abnormal_hours "
-        "FROM production_daily WHERE substr(work_date,1,7)=? "
+        "FROM production_daily WHERE substr(work_date,1,7)=? AND work_date<=? "
         "AND (actual_qty IS NOT NULL OR defect_qty IS NOT NULL OR abnormal_hours IS NOT NULL OR planned_hours<>24) "
-        "GROUP BY line_id", (day[:7],))}
+        "GROUP BY line_id", (report_month, report_end))}
     for line in lines:
         line["monthly_qty"] = monthly.get(line["id"])
         hours = monthly_hours.get(line["id"], {})
@@ -246,11 +253,11 @@ def dashboard_snapshot(db, now):
         line["yesterday_defect_qty"] = previous.get("defect_qty")
         line["yesterday_defect_rate"] = ratio(line["yesterday_defect_qty"], line["yesterday_qty"])
     # 趋势与本月产量统一按业务月初至今天取数，跨月后自动重新累计。
-    today = parse_date(day)
+    today = parse_date(report_end)
     first = today.replace(day=1)
     dates = [(first + timedelta(days=index)).isoformat() for index in range(today.day)]
     outputs = {(item["work_date"], item["line_id"]): item["actual_qty"] for item in rows(db,
-        "SELECT * FROM production_daily WHERE work_date>=? AND work_date<=?", (dates[0], day))}
+        "SELECT * FROM production_daily WHERE work_date>=? AND work_date<=?", (dates[0], report_end))}
     series = [{"line_id": line["id"], "name": line["name"], "unit": line["unit"],
                "data": [outputs.get((date, line["id"])) or 0 for date in dates],
                # 保留空白与明确录入 0 的区别，供标准产量线判断未启用产线。
@@ -291,7 +298,7 @@ def dashboard_snapshot(db, now):
     for key, item in shipments_by_part.items():
         item["name"] = " / ".join(shipment_names[key])
     sales["ranking"] = sorted(shipments_by_part.values(), key=lambda item: (-item["quantity"], item["part_no"].casefold()))[:8]
-    overview = monthly_overview(db, day)
+    overview = monthly_overview(db, report_end)
     processes = snapshot["processes"]
     for process in processes:
         linked = [line for line in lines if line["process_id"] == process["id"]]
@@ -312,6 +319,7 @@ def dashboard_snapshot(db, now):
     safe_start = snapshot["settings"]["safety_start_date"]
     return {"version": snapshot["version"], "updated_at": snapshot["updated_at"], "server_time": now.isoformat(),
             "show_logo": snapshot["settings"]["show_logo"],
+            "report_month": report_month, "report_end_date": report_end,
             "business_date": day, "production_date": production_date, "timezone": zone, "lines": lines, "inventory": inventory,
             "trend": {"dates": dates, "series": series, "totals": totals, "groups": groups,
                       "period_total": groups[0]["period_total"] if len(groups) == 1 else None, "reported_days": reported_days},
@@ -567,6 +575,14 @@ def save_settings(db, payload, now):
     safety_date = payload.get("safety_start_date") or None
     # 旧客户端省略开关时保留已有值，只接受明确的布尔选择。
     current_settings = settings(db)
+    # 省略时保留已选月份，清空则恢复自动当月；按提交的业务时区阻止选择未来月份。
+    report_month = payload.get("report_month", current_settings["report_month"])
+    if report_month is not None and report_month != "":
+        report_month = parse_month(report_month)
+        if report_month > now.astimezone(ZoneInfo(zone)).date().isoformat()[:7]:
+            raise ValidationError("大屏报表月份不能晚于当前业务月份")
+    else:
+        report_month = None
     logo_visibility = {}
     for field, error in (("show_logo", "大屏 Logo 显示必须为布尔值"),
                          ("show_login_logo", "登录页 Logo 显示必须为布尔值"),
@@ -612,7 +628,7 @@ def save_settings(db, payload, now):
         if not isinstance(state, str) or state not in {"normal", *STOP_KINDS}:
             raise ValidationError("工序状态不正确")
         db.execute("UPDATE process_node SET manual_status=? WHERE id=?", (state, node["id"]))
-    db.execute("UPDATE screen_settings SET timezone=?,safety_start_date=?,show_logo=?,show_login_logo=?,"
+    db.execute("UPDATE screen_settings SET timezone=?,safety_start_date=?,report_month=?,show_logo=?,show_login_logo=?,"
                "show_sidebar_logo=? WHERE id=1",
-               (zone, safety_date, logo_visibility["show_logo"], logo_visibility["show_login_logo"],
+               (zone, safety_date, report_month, logo_visibility["show_logo"], logo_visibility["show_login_logo"],
                 logo_visibility["show_sidebar_logo"]))

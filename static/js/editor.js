@@ -54,7 +54,7 @@
           { value: "stopped", label: "停机" }, { value: "maintenance", label: "维护" }, { value: "fault", label: "故障" }],
         warehouseImport: null, warehouseDialogVisible: false, warehouseMonth: "",
         productionImport: null, productionDialogVisible: false, productionImportMonth: "", loadedProductionMonth: "",
-        sales: { order_qty: null, items: [] }, settingsForm: { timezone: "UTC", safety_start_date: null,
+        sales: { order_qty: null, items: [] }, settingsForm: { timezone: "UTC", safety_start_date: null, report_month: null,
           show_logo: false, show_login_logo: true, show_sidebar_logo: true, lines: [], processes: [] } };
     },
     computed: {
@@ -249,6 +249,7 @@
         }
         if (initial || module === "settings") this.settingsForm = { timezone: snapshot.settings.timezone,
           safety_start_date: snapshot.settings.safety_start_date,
+          report_month: snapshot.settings.report_month,
           // 大屏显示开关随设置草稿保存，未保存的选择不会影响大屏。
           show_logo: snapshot.settings.show_logo === true,
           show_login_logo: snapshot.settings.show_login_logo === true,

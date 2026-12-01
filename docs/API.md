@@ -2,6 +2,8 @@
 
 页面与接口由同一个 Flask 服务提供。写入请求使用 `application/json`，成功返回新版本；错误返回 `{"error":"中文错误信息"}`。
 
+后台“流程与设置 → 大屏报表月份”通过 `PUT /api/settings` 的 `report_month` 保存：`YYYY-MM` 固定展示月份，`null` 或空字符串恢复自动跟随业务当月，省略保留已有值；非法格式或晚于业务时区当前月份返回 400。大屏月产量、累计工时、趋势、销售和生产总览使用同一月份，历史月份统计整月，当月统计至业务今天。`GET /api/dashboard` 返回实际 `report_month` 和 `report_end_date`；`business_date`、昨日指标、实时状态、库存、时钟和安全天数保持当前口径。设置保存后大屏在下一次轮询（每 5 秒）生效，固定月份跨月后保持不变；清空设置可恢复自动切月。
+
 `GET /api/editor` 的 `settings.show_logo` 与 `GET /api/dashboard` 的 `show_logo` 返回大屏 Logo 显示开关（布尔值），默认 `false`。后台“流程与设置”的“显示大屏 Logo”随“保存设置”提交；`PUT /api/settings` 可提交 `show_logo: true/false`，省略时保留已有配置，其他类型返回 400。设置持久化并记录最后修改人，大屏自动读取；隐藏时保留占位以维持标题居中。
 
 后台登录页和左侧菜单分别由 `settings.show_login_logo`、`settings.show_sidebar_logo` 控制，均为布尔值且默认 `true`，旧库升级保持原先显示状态。两个开关与 `show_logo` 独立，通过“流程与设置”保存，`PUT /api/settings` 省略字段时保留已有值，非法类型返回 400；修改同步记录人员信息。登录页在每次打开或刷新时由服务端直接应用配置，侧栏在读取已保存快照后应用配置；隐藏均保留原占位。

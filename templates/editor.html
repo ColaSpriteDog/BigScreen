@@ -11,7 +11,7 @@
   <script defer src="/static/vendor/element-plus-zh-cn.js"></script>
   <script defer src="/static/js/model.js?v=20261124-oee-guidance"></script>
   <script defer src="/static/js/api.js?v=20261123-import"></script>
-  <script defer src="/static/js/editor.js?v=20261125-production-month-sync"></script>
+  <script defer src="/static/js/editor.js?v=20261201-report-month"></script>
 </head>
 <body>
   <div id="bootStatus" role="status">正在加载编辑页面…</div>
@@ -127,6 +127,8 @@
         <section v-show="activeTab==='settings'" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" data-testid="settings-panel">
           <div class="section-toolbar"><h2>业务设置</h2><record-audit :meta="settingsForm._audit" :timezone="timezone" prefix="最后修改："></record-audit></div>
           <el-form label-position="top" class="settings-form editor-card" @submit.prevent><el-form-item label="业务时区" :class="{'is-changed':hasChanged('settings',null,'timezone')}"><el-select v-model="settingsForm.timezone" filterable allow-create @change="markDirty('settings')" aria-label="业务时区"><el-option label="中国标准时间（Asia/Shanghai）" value="Asia/Shanghai"></el-option><el-option label="底特律（America/Detroit）" value="America/Detroit"></el-option><el-option label="UTC" value="UTC"></el-option></el-select></el-form-item><el-form-item label="安全生产起算日期" :class="{'is-changed':hasChanged('settings',null,'safety_start_date')}"><el-date-picker v-model="settingsForm.safety_start_date" type="date" value-format="YYYY-MM-DD" @change="markDirty('settings')" aria-label="安全生产起算日期" id="safety-date" data-testid="safety-date"></el-date-picker></el-form-item>
+            <!-- 月份仅影响大屏月度报表，清空后自动跟随业务当月。 -->
+            <el-form-item label="大屏报表月份" :class="{'is-changed':hasChanged('settings',null,'report_month')}"><el-date-picker v-model="settingsForm.report_month" type="month" value-format="YYYY-MM" format="YYYY 年 MM 月" placeholder="自动跟随当月" @change="markDirty('settings')" aria-label="大屏报表月份" data-testid="report-month"></el-date-picker></el-form-item>
             <!-- 与其他业务设置一起保存，沿用草稿变更提示。 -->
             <div class="logo-visibility-settings">
               <el-form-item class="logo-visibility-item" label="显示大屏 Logo" :class="{'is-changed':hasChanged('settings',null,'show_logo')}"><el-switch v-model="settingsForm.show_logo" :width="56" inline-prompt active-text="显示" inactive-text="隐藏" @change="markDirty('settings')" aria-label="显示大屏 Logo" data-testid="show-logo"></el-switch></el-form-item>

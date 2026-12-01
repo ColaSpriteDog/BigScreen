@@ -82,6 +82,23 @@
     list.classList.toggle("is-compact", overflow);
   }
 
+  /** 读取月度标签；current 为当月用语、full 指定是否包含年份；返回当前报表对应的文字。 */
+  function reportMonthLabel(current, full = false) {
+    const month = lastData?.report_month;
+    if (!month || month === lastData.business_date.slice(0, 7)) return current;
+    return (full ? month.slice(0, 4) + "年" : "") + Number(month.slice(5)) + "月";
+  }
+
+  /** 更新报表标题；无参数；无返回值，历史报表明确标注年月，时钟仍显示当前时间。 */
+  function renderReportPeriod() {
+    setText("trendHeading", reportMonthLabel("当月", true) + "产线产量趋势图");
+    document.getElementById("newTrendChart").setAttribute("aria-label", reportMonthLabel("当月", true) + "产线产量趋势");
+    setText("shipmentHeading", reportMonthLabel("当月", true) + "销售出货统计");
+    setText("overviewPeriod", reportMonthLabel("当月", true) + "全局指标");
+    setText("orderLabel", reportMonthLabel("本月") + "订单量（件）");
+    setText("shippedLabel", reportMonthLabel("本月") + "累计出货（件）");
+  }
+
   /** 展示四条产线；lines 为后端结果；无返回值，运行状态来自配置，运行率来自本月累计工时。 */
   function renderLines(lines) {
     const cards = lines.map(line => {
@@ -107,11 +124,13 @@
         // 不良率固定保留两位小数，避免较小的非零比例被显示为 0%。
         + (line.yesterday_defect_rate == null ? "" : `（${line.yesterday_defect_rate.toFixed(2)}%）`);
       list.append(metric("标准产量" + dailyUnit, lineQuantity(line.standard_qty, line)), metric("昨日产量" + unit, lineQuantity(line.yesterday_qty, line)),
-        metric("本月产量" + unit, lineQuantity(line.monthly_qty, line)), metric(line.unit === "米" ? "昨日报废" : "昨日不良", defectText, line.yesterday_defect_qty > 0));
+        metric(reportMonthLabel("本月") + "产量" + unit, lineQuantity(line.monthly_qty, line)), metric(line.unit === "米" ? "昨日报废" : "昨日不良", defectText, line.yesterday_defect_qty > 0));
       const rate = line.runtime_rate == null ? "" : " " + model.formatPercent(line.runtime_rate);
       const status = metric("运行状态（月）", line.status_label + rate);
       status.lastElementChild.classList.add("line-state");
       status.title = `本月累计计划生产 ${model.formatNumber(line.monthly_planned_hours)}（小时）；异常停机 ${model.formatNumber(line.monthly_abnormal_hours)}（小时）；运行率按本月已录入数据的累计工时计算，缺少异常停机工时或无生产计划时不显示百分比`;
+      // 状态保留实时配置，悬浮说明中的累计工时对应所选报表月份。
+      status.title = status.title.replaceAll("本月", reportMonthLabel("本月", true));
       list.append(status);
       const progress = node("div", "progress-bar");
       progress.hidden = line.runtime_rate == null;
@@ -319,7 +338,7 @@
       label.append(mark, node("span", "legend-label", item.name));
       return label;
     }));
-    setText("trendTotal", `本月累计：${groups.map(group => quantity(group.period_total, group.unit)).join(" / ")}`);
+    setText("trendTotal", `${reportMonthLabel("本月")}累计：${groups.map(group => quantity(group.period_total, group.unit)).join(" / ")}`);
     document.getElementById("trendTotal").title = "按所选产线实际产量汇总；未录入产量按0计算";
   }
 
@@ -355,6 +374,7 @@
       // 隐藏品牌但保留网格占位，标题居中位置不随开关变化。
       document.querySelector(".company-brand").style.visibility = data.show_logo === true ? "visible" : "hidden";
       serverOffset = Date.parse(data.server_time) - Date.now();
+      renderReportPeriod();
       renderLines(data.lines);
       renderInventory(data.inventory);
       renderMetrics(data);

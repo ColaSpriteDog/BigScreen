@@ -8,7 +8,7 @@
   <script defer src="/static/vendor/echarts.min.js"></script>
   <script defer src="/static/js/model.js?v=20261126-trend-label-no-grouping"></script>
   <script defer src="/static/js/api.js?v=20261123-import"></script>
-  <script defer src="/static/js/screen.js?v=20261126-metric-label-smaller"></script>
+  <script defer src="/static/js/screen.js?v=20261201-report-month"></script>
 </head>
 <body>
   <svg class="symbol-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="safety-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter"><path d="m12 2 8 4v7c0 4-5 7-8 9-3-2-8-5-8-9V6l8-4Z"/><path d="m8 12 3 3 5-6"/></g></symbol></svg>
@@ -44,20 +44,20 @@
       </div>
     </section>
     <section class="panel chart-panel">
-      <div class="panel-title chart-title"><h2 class="chart-heading">当月产线产量趋势图</h2><div class="chart-legend" id="trendLegend"></div><span class="trend-total" id="trendTotal">—</span></div>
+      <div class="panel-title chart-title"><h2 class="chart-heading" id="trendHeading">当月产线产量趋势图</h2><div class="chart-legend" id="trendLegend"></div><span class="trend-total" id="trendTotal">—</span></div>
       <div id="newTrendChart" class="chart-box" role="img" aria-label="当月产线产量趋势"></div>
     </section>
     <section class="panel shipment-panel">
-      <div class="panel-title">当月销售出货统计<span class="panel-note">TOP 8 型号</span></div>
+      <div class="panel-title"><span id="shipmentHeading">当月销售出货统计</span><span class="panel-note">TOP 8 型号</span></div>
       <div class="shipment-summary">
-        <div><div class="shipment-summary-label">本月订单量（件）</div><div class="shipment-summary-value" id="orderQty">—</div></div>
-        <div><div class="shipment-summary-label">本月累计出货（件）</div><div class="shipment-summary-value" id="shippedQty">—</div></div>
+        <div><div class="shipment-summary-label" id="orderLabel">本月订单量（件）</div><div class="shipment-summary-value" id="orderQty">—</div></div>
+        <div><div class="shipment-summary-label" id="shippedLabel">本月累计出货（件）</div><div class="shipment-summary-value" id="shippedQty">—</div></div>
         <div><div class="shipment-summary-label">出货达成率</div><div class="shipment-summary-value" id="shipmentRate">—</div></div>
       </div>
       <div id="shipmentChart" class="shipment-chart" role="img" aria-label="按出货数量从高到低排列的件号柱状图"></div>
     </section>
     <section class="panel kpi-panel">
-      <div class="panel-title">生产数据总览<span class="panel-note">当月全局指标</span></div>
+      <div class="panel-title">生产数据总览<span class="panel-note" id="overviewPeriod">当月全局指标</span></div>
       <div class="kpi-content">
         <div class="kpi-card"><div class="kpi-title">总计划产量</div><div class="kpi-val" id="plannedQty">—</div></div>
         <div class="kpi-card"><div class="kpi-title">实际完成</div><div class="kpi-val" id="actualQty">—</div></div>
