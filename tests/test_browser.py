@@ -32,6 +32,8 @@ def assert_trend_points_centered(page):
         const points = line.getData().getLayout('points');
         const bars = bar.getData();
         for (let index = 0; index < bars.count(); index++) {
+          // 整月预留的空日期没有柱体和折点，仅核对实际返回的数据。
+          if (!bars.hasValue(index)) continue;
           const layout = bars.getItemLayout(index);
           offsets.push(Math.abs(points[index * 2] - layout.x - layout.width / 2));
         }
@@ -75,7 +77,7 @@ def test_grouped_trend_keeps_each_line_and_standard(ui_context, live_server, cli
     chart = page.evaluate("""() => {
       const chart = echarts.getInstanceByDom(document.querySelector('#newTrendChart'));
       const option = chart.getOption();
-      const dataIndex = option.xAxis[0].data.length - 1;
+      const dataIndex = option.xAxis[0].data.indexOf('2026-11-24');
       const layouts = [0, 1].map(index => chart.getModel().getSeriesByIndex(index).getData().getItemLayout(dataIndex));
       const params = option.series.map(series => ({ axisValue: option.xAxis[0].data[dataIndex], seriesId: series.id, seriesName: series.name, value: series.data[dataIndex] }));
       // 检查真实渲染层级，避免仅配置正确但标准线仍覆盖柱体。
@@ -132,6 +134,41 @@ def test_grouped_trend_keeps_each_line_and_standard(ui_context, live_server, cli
     page.locator('.chart-panel').screenshot(path=f'output/playwright/trend-per-line-{width}.png')
 
 
+def test_month_start_trend_reserves_full_calendar(ui_context, live_server, client, clock):
+    """验证月初整月占位；参数为隔离页面、服务、接口及时钟；断言柱宽按整月分配、未来留空且累计不变。"""
+    from tests.test_api import production_payload
+
+    clock['now'] = clock['now'].replace(month=12, day=2)
+    for day, amount in [(1, 1021), (2, 1056)]:
+        date = f'2026-12-{day:02d}'
+        draft = production_payload(client, date)
+        draft['lines'][2]['actual_qty'] = amount
+        draft['lines'][3]['actual_qty'] = 0
+        assert client.put('/api/production/' + date, json=draft).status_code == 200
+    page = ui_context.new_page()
+    page.goto(live_server + '/screen')
+    expect(page.locator('#connectionStatus')).to_have_text('数据已同步')
+    expect(page.locator('#trendTotal')).to_have_text('本月累计：2,077（件）')
+    chart = page.evaluate("""() => {
+      const chart = echarts.getInstanceByDom(document.querySelector('#newTrendChart'));
+      const option = chart.getOption();
+      const bars = chart.getModel().getSeriesByIndex(0).getData();
+      const plot = chart.getModel().getComponent('grid').coordinateSystem.getRect();
+      return { dates: option.xAxis[0].data, data: option.series.map(series => series.data),
+        first: bars.getItemLayout(0), second: bars.getItemLayout(1), plot };
+    }""")
+    assert chart['dates'] == [f'2026-12-{day:02d}' for day in range(1, 32)]
+    assert [data[:2] for data in chart['data']] == [[1021, 1056], [0, 0]] * 2
+    assert all(len(data) == 31 and all(value is None for value in data[2:]) for data in chart['data'])
+    # 前两天位于整月绘图区左侧，柱宽和日期间距均按三十一天计算。
+    assert 0 < chart['first']['width'] < chart['plot']['width'] / 31
+    assert chart['second']['x'] < chart['plot']['x'] + chart['plot']['width'] * 0.1
+    assert chart['second']['x'] - chart['first']['x'] == pytest.approx(chart['plot']['width'] / 31)
+    assert_trend_points_centered(page)
+    Path('output/playwright').mkdir(parents=True, exist_ok=True)
+    page.locator('.chart-panel').screenshot(path='output/playwright/trend-full-month-reserved.png')
+
+
 def test_editor_save_updates_screen_and_survives_reload(ui_context, live_server):
     """验证完整保存链路；上下文与真实服务为参数；断言库存落库、大屏更新和刷新持久化。"""
     screen = ui_context.new_page()
@@ -186,8 +223,8 @@ def test_production_and_sales_forms_update_actual_charts(ui_context, live_server
     expect(screen.locator('#completionRate')).to_have_text('70%')
     expect(screen.locator('.chart-heading')).to_have_text('当月产线产量趋势图')
     expect(screen.locator('#trendTotal')).to_have_text('本月累计：700（件）')
-    screen.wait_for_function("echarts.getInstanceByDom(document.querySelector('#newTrendChart')).getOption().series.filter(item=>item.type==='line').map(item=>item.data.at(-1)).join(',') === '300,400'")
-    assert screen.evaluate("echarts.getInstanceByDom(document.querySelector('#newTrendChart')).getOption().xAxis[0].data") == [f'2026-11-{day:02d}' for day in range(1, 22)]
+    screen.wait_for_function("echarts.getInstanceByDom(document.querySelector('#newTrendChart')).getOption().series.filter(item=>item.type==='line').map(item=>item.data[20]).join(',') === '300,400'")
+    assert screen.evaluate("echarts.getInstanceByDom(document.querySelector('#newTrendChart')).getOption().xAxis[0].data") == [f'2026-11-{day:02d}' for day in range(1, 31)]
     Path('output/playwright').mkdir(parents=True, exist_ok=True)
     editor.screenshot(path='output/playwright/editor-production.png', full_page=True)
     editor.get_by_role('tab', name='销售出货', exact=True).click()
@@ -460,7 +497,7 @@ def test_editable_names_and_trend_selection_update_chart_at_1440(ui_context, liv
     chart_series = screen.evaluate("echarts.getInstanceByDom(document.querySelector('#newTrendChart')).getOption().series")
     assert [series['type'] for series in chart_series] == ['bar'] * 4 + ['line'] * 4
     assert all(not series.get('stack') for series in chart_series)
-    assert [series['data'][-1] for series in chart_series] == [100, 200, 300, 400] * 2
+    assert [series['data'][20] for series in chart_series] == [100, 200, 300, 400] * 2
     assert [series['yAxisIndex'] for series in chart_series] == [0, 1, 1, 1] * 2
     assert_trend_points_centered(screen)
     colors = [series['itemStyle']['color'] for series in chart_series[:4]]

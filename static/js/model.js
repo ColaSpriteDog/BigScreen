@@ -78,10 +78,17 @@ const BoardModel = (() => {
   function buildTrendOption(trend, compact = false, lines = []) {
     const groups = trendGroups(trend);
     const multiple = groups.length > 1;
+    // 根据接口的业务月份补齐日历，避免月初少量数据撑满绘图区；UTC 计算不受浏览器时区影响。
+    const month = trend.dates[0]?.slice(0, 7);
+    const days = month ? new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate() : 0;
+    const dates = Array.from({ length: days }, (_, index) => `${month}-${String(index + 1).padStart(2, "0")}`);
+    const dateIndexes = new Map(trend.dates.map((date, index) => [date, index]));
     const entries = trend.series.map(item => {
       const unit = item.unit || "件";
       const standard = lines.find(line => line.id === item.line_id)?.standard_qty;
       return { ...item, unit, yAxisIndex: groups.findIndex(group => group.unit === unit), color: trendColor(item.line_id),
+        // 按日期对齐并保留明确零值，未返回的日期仅预留柱位，不绘制虚假的零产量折线。
+        data: dates.map(date => item.data[dateIndexes.get(date)] ?? null),
         // 本月日报全空时暂不绘制标准线，明确录入零的产线仍显示标准。
         standard: item.has_data !== false && Number.isFinite(standard) && standard >= 0 ? standard : null };
     });
@@ -148,7 +155,7 @@ const BoardModel = (() => {
       // 按标准数值长度预留右侧空间，紧凑模式及多纵轴下也完整显示末端数字。
       grid: { top: 26, left: 4, right: Math.max(multiple ? 4 : 9,
         ...standards.map(item => formatNumber(item.value).length * (compact ? 6 : 7) + 14)), bottom: 5, containLabel: true },
-      xAxis: { type: "category", data: trend.dates, axisTick: { show: false },
+      xAxis: { type: "category", data: dates, axisTick: { show: false },
         axisLine: { lineStyle: { color: "#1b3545" } },
         axisLabel: { color: "#a9c0d1", fontSize: compact ? 10 : 12, formatter: value => value.slice(8) } },
       yAxis: groups.map((group, index) => ({ type: "value", min: 0, position: index ? "right" : "left",

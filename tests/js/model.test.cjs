@@ -70,18 +70,36 @@ test('趋势图按产线并排且分别显示实际产量折线，保留零值',
   const option = model.buildTrendOption({ dates: ['2026-11-20', '2026-11-21'], totals: [0, 10], series: [{ line_id: 3, name: 'A线', data: [0, 0] }, { line_id: 4, name: 'B线', data: [0, 10] }] }, true);
   assert.equal(option.series[0].type, 'bar');
   assert.equal(option.series[0].stack, undefined);
-  assert.deepEqual(option.series[0].data, [0, 0]);
+  assert.deepEqual(option.series[0].data.slice(19, 21), [0, 0]);
   assert.equal(option.series[1].type, 'bar');
   assert.equal(option.series[1].stack, undefined);
-  assert.deepEqual(option.series[1].data, [0, 10]);
+  assert.deepEqual(option.series[1].data.slice(19, 21), [0, 10]);
   assert.equal(option.series[2].type, 'line');
   assert.equal(option.series[2].name, 'A线');
-  assert.deepEqual(option.series[2].data, [0, 0]);
-  assert.deepEqual(option.series[3].data, [0, 10]);
+  assert.deepEqual(option.series[2].data, option.series[0].data);
+  assert.deepEqual(option.series[3].data, option.series[1].data);
   assert.equal(option.series.filter(series => series.type === 'line').length, 2);
   assert.equal(option.series[2].lineStyle.color, option.series[0].itemStyle.color);
   assert.equal(option.series[3].lineStyle.color, option.series[1].itemStyle.color);
   assert.equal(option.tooltip.renderMode, 'richText');
+});
+
+test('趋势图按报表月份预留每天位置，缺日留空且不受运行当天影响', () => {
+  // 覆盖平年二月、闰年二月、大小月和跨年，历史报表同样按接口月份生成日期。
+  for (const [month, days] of [['2026-02', 28], ['2028-02', 29], ['2026-11', 30], ['2026-12', 31], ['2027-01', 31]]) {
+    const trend = { dates: [`${month}-01`, `${month}-03`], totals: [1021, 0], period_total: 1021,
+      series: [{ line_id: 3, name: 'A线', data: [1021, 0] }] };
+    const original = JSON.stringify(trend);
+    const option = model.buildTrendOption(trend);
+    assert.deepEqual(option.xAxis.data, Array.from({ length: days }, (_, index) => `${month}-${String(index + 1).padStart(2, '0')}`));
+    for (const series of option.series) {
+      assert.equal(series.data.length, days);
+      assert.deepEqual(series.data.slice(0, 3), [1021, null, 0]);
+      assert.ok(series.data.slice(3).every(value => value === null));
+    }
+    assert.equal(option.series[1].connectNulls, false);
+    assert.equal(JSON.stringify(trend), original);
+  }
 });
 
 test('四条产线颜色固定且选择变化或改名后不改变', () => {
@@ -94,7 +112,7 @@ test('四条产线颜色固定且选择变化或改名后不改变', () => {
   assert.equal(chosen.series[0].itemStyle.color, all.series[1].itemStyle.color);
   assert.equal(chosen.series[0].itemStyle.color, model.trendColor(2));
   assert.equal(chosen.series[1].id, 'line-2');
-  assert.deepEqual(chosen.series[1].data, [200]);
+  assert.equal(chosen.series[1].data[20], 200);
 });
 
 test('各产线单独绘制标准虚线，柱与折线的提示不重复', () => {
@@ -118,7 +136,7 @@ test('各产线单独绘制标准虚线，柱与折线的提示不重复', () =>
     assert.equal(marked.markLine.label.formatter({ value: marked.markLine.data[0].yAxis }), model.formatNumber(marked.markLine.data[0].yAxis));
   }
   assert.equal(option.yAxis[0].max({ max: 100 }), 1650);
-  const tooltip = option.tooltip.formatter(option.series.map(series => ({ axisValue: '2026-11-21', seriesId: series.id, seriesName: series.name, value: series.data[0] })));
+  const tooltip = option.tooltip.formatter(option.series.map(series => ({ axisValue: '2026-11-21', seriesId: series.id, seriesName: series.name, value: series.data[20] })));
   assert.equal(tooltip, '2026-11-21\nA线：100（件）\nB线：0（件）\nA线标准：1,000（件）\nB线标准：1,500（件）');
 });
 
@@ -133,9 +151,9 @@ test('B线日报全空时暂不绘制标准线，录入零或正产量后独立�
     assert.equal(option.series[2].markLine.data[0].yAxis, 150);
     assert.equal(option.series[3].markLine?.data[0].yAxis, quantity === null ? undefined : 200);
     assert.equal(option.yAxis[0].max({ max: 100 }), quantity === null ? 165 : 220);
-    const tooltip = option.tooltip.formatter(option.series.map(series => ({ axisValue: '2026-11-21', seriesId: series.id, seriesName: series.name, value: series.data[0] })));
+    const tooltip = option.tooltip.formatter(option.series.map(series => ({ axisValue: '2026-11-21', seriesId: series.id, seriesName: series.name, value: series.data[20] })));
     assert.equal(tooltip.includes('B线标准：200（件）'), quantity !== null);
-    assert.deepEqual(option.series[1].data, [quantity || 0]);
+    assert.equal(option.series[1].data[20], quantity || 0);
   }
 });
 
@@ -160,7 +178,8 @@ test('米与件按产线并排，柱与折线使用相同纵轴及提示单位',
   assert.ok(option.series.every(series => series.stack === undefined));
   assert.equal(option.series[0].yAxisIndex, 0);
   assert.equal(option.series[1].yAxisIndex, 1);
-  assert.deepEqual(option.series.slice(3).map(series => series.data), [[120.5], [100], [200]]);
+  assert.deepEqual(option.series.slice(3).map(series => series.data), option.series.slice(0, 3).map(series => series.data));
+  assert.deepEqual(option.series.slice(3).map(series => series.data[0]), [120.5, 100, 200]);
   assert.deepEqual(option.series.slice(3).map(series => series.yAxisIndex), [0, 1, 1]);
   const text = option.tooltip.formatter(option.series.map(series => ({ axisValue: '2026-11-01', seriesId: series.id, seriesName: series.name, value: series.data[0] })));
   assert.match(text, /落料：120.5（米）/);
@@ -197,6 +216,6 @@ test('产线同名时按ID保留各自产量，提示仅去除各线重复的折
   const option = model.buildTrendOption({ dates: ['2026-11-21'], totals: [300], series: [
     { line_id: 3, name: '生产线', data: [100] }, { line_id: 4, name: '生产线', data: [200] },
   ] });
-  const text = option.tooltip.formatter(option.series.map(series => ({ axisValue: '2026-11-21', seriesId: series.id, seriesName: series.name, value: series.data[0] })));
+  const text = option.tooltip.formatter(option.series.map(series => ({ axisValue: '2026-11-21', seriesId: series.id, seriesName: series.name, value: series.data[20] })));
   assert.equal(text, '2026-11-21\n生产线：100（件）\n生产线：200（件）');
 });
