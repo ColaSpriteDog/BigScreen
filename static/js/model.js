@@ -106,7 +106,7 @@ const BoardModel = (() => {
           id: `bar-${item.line_id}`, name: item.name, type: "bar",
           yAxisIndex: item.yAxisIndex, barWidth: `${Math.min(48, 62 / entries.length)}%`, barGap: "12%", data: item.data,
           // A 线数值置于柱顶，其余产线保留柱内数值，密集时隐藏重叠文字。
-          label: { show: true, position: item.line_id === 3 ? "top" : "inside", distance: 6, color: "#f2f7fb", fontSize: compact ? 9 : 11,
+          label: { show: true, position: item.line_id === 3 ? "top" : "inside", distance: 6, color: "#f2f7fb", fontSize: compact ? 7 : 11,
             textBorderColor: "#07141c", textBorderWidth: 2,
             // 产量标签去掉千分位逗号，缩短文字宽度并保留原有数值精度。
             formatter: params => params.value > 0 ? formatNumber(params.value).replace(/,/g, "") : "" },
@@ -153,8 +153,9 @@ const BoardModel = (() => {
       },
         backgroundColor: "#122936", borderColor: "#1b3545", textStyle: { color: "#f2f7fb" } },
       // 按标准数值长度预留右侧空间，紧凑模式及多纵轴下也完整显示末端数字。
-      grid: { top: 26, left: 4, right: Math.max(multiple ? 4 : 9,
-        ...standards.map(item => formatNumber(item.value).length * (compact ? 6 : 7) + 14)), bottom: 5, containLabel: true },
+      // 紧凑屏减少绘图区两侧留白，同时为标准值标签保留所需宽度。
+      grid: { top: 26, left: 0, right: Math.max(multiple ? 2 : 5,
+        ...standards.map(item => formatNumber(item.value).length * (compact ? 5 : 7) + (compact ? 8 : 14))), bottom: 5, containLabel: true },
       xAxis: { type: "category", data: dates, axisTick: { show: false },
         axisLine: { lineStyle: { color: "#1b3545" } },
         axisLabel: { color: "#a9c0d1", fontSize: compact ? 10 : 12, formatter: value => value.slice(8) } },
