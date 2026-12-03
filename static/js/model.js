@@ -106,7 +106,7 @@ const BoardModel = (() => {
           id: `bar-${item.line_id}`, name: item.name, type: "bar",
           yAxisIndex: item.yAxisIndex, barWidth: `${Math.min(48, 62 / entries.length)}%`, barGap: "12%", data: item.data,
           // A 线数值置于柱顶，其余产线保留柱内数值，密集时隐藏重叠文字。
-          label: { show: true, position: item.line_id === 3 ? "top" : "inside", distance: 6, color: "#f2f7fb", fontSize: compact ? 7 : 11,
+          label: { show: true, position: item.line_id === 3 ? "top" : "inside", distance: 6, color: "#f2f7fb", fontSize: compact ? 8 : 11,
             textBorderColor: "#07141c", textBorderWidth: 2,
             // 产量标签去掉千分位逗号，缩短文字宽度并保留原有数值精度。
             formatter: params => params.value > 0 ? formatNumber(params.value).replace(/,/g, "") : "" },
@@ -125,8 +125,9 @@ const BoardModel = (() => {
             // 标准线置于柱体和数值下方，避免默认高层级虚线横穿实际产量。
             z: 5, silent: true, symbol: "none", lineStyle: { type: "dashed", width: 1.5, opacity: 1, color: standardColor },
             // 标准数值显示在线条右端外侧，与虚线同色，不覆盖绘图区中的实际产量。
-            label: { show: true, position: "end", distance: 6, color: standardColor, fontSize: compact ? 10 : 12,
-              fontWeight: 600, formatter: params => formatNumber(params.value) },
+            // 紧凑屏仅缩短线端与数值的距离，标准虚线及末端数值始终保留。
+            label: { show: true, position: "end", distance: compact ? 0 : 6, color: standardColor, fontSize: compact ? 10 : 12,
+              fontWeight: 600, formatter: params => compact ? formatNumber(params.value).replace(/,/g, "") : formatNumber(params.value) },
             data: [{ name: "标准产量", yAxis: standard.value }],
           } : undefined,
         };
@@ -155,7 +156,8 @@ const BoardModel = (() => {
       // 按标准数值长度预留右侧空间，紧凑模式及多纵轴下也完整显示末端数字。
       // 紧凑屏减少绘图区两侧留白，同时为标准值标签保留所需宽度。
       grid: { top: 26, left: 0, right: Math.max(multiple ? 2 : 5,
-        ...standards.map(item => formatNumber(item.value).length * (compact ? 5 : 7) + (compact ? 8 : 14))), bottom: 5, containLabel: true },
+        ...standards.map(item => (compact ? formatNumber(item.value).replace(/,/g, "") : formatNumber(item.value)).length
+          * (compact ? 6 : 7) + (compact ? 2 : 14))), bottom: 5, containLabel: true },
       xAxis: { type: "category", data: dates, axisTick: { show: false },
         axisLine: { lineStyle: { color: "#1b3545" } },
         axisLabel: { color: "#a9c0d1", fontSize: compact ? 10 : 12, formatter: value => value.slice(8) } },
@@ -165,7 +167,10 @@ const BoardModel = (() => {
           .filter(item => item.unit === group.unit).map(item => item.standard || 0)) * 1.1).toPrecision(12)),
         splitNumber: compact ? 3 : 5, name: "产量" + unitLabel(group.unit),
         nameTextStyle: { color: "#a9c0d1", fontSize: 11, align: index ? "right" : "left" },
-        axisLabel: { color: "#a9c0d1", fontSize: compact ? 10 : 12 },
+        // 缩短紧凑屏刻度与绘图区的距离，完整保留刻度文本。
+        axisLabel: { color: "#a9c0d1", fontSize: compact ? 10 : 12, margin: compact ? 0 : 8,
+          // 千位以上的刻度取整并去掉分组符；实际产量与提示中的精度不变。
+          formatter: compact ? value => formatNumber(Math.abs(value) >= 1000 ? Math.round(value) : value).replace(/,/g, "") : undefined },
         splitLine: { show: index === 0, lineStyle: { color: "#244151", type: "dashed" } } })),
       series,
     };

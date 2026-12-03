@@ -123,6 +123,10 @@
         .legend-mark.secondary { background: var(--orange); }
         .trend-total { grid-column: 2; grid-row: 1; color: var(--text-sub); font-size: 10px; font-weight: 400; white-space: nowrap; }
         .chart-box { width: 100%; flex: 1; min-height: 0; contain: size; }
+        /* 窄桌面让图表借用两侧面板内边距，标题位置保持不变。 */
+        @media (min-width: 1201px) and (max-width: 1599px) {
+            .chart-panel .chart-box { width: calc(100% + 16px); margin-inline: -8px; }
+        }
         .chart-fallback { display: flex; align-items: center; justify-content: center; height: 100%; min-height: 100px; color: var(--text-sub); font-size: 12px; }
         .kpi-panel { grid-column: 2 / 4; grid-row: 3; padding: 8px 10px; }
         .kpi-panel .panel-title { font-size: 13px; border-color: var(--cyan); margin-bottom: 5px; }
